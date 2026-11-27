@@ -1,0 +1,21 @@
+# Local isolated tooling (e.g., Node.js installed locally)
+.tools/
+
+# Python environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+
+# Environment variables / local secrets
+.env
+.env.*
+!.env.example
+
+# Node / frontend builds
+node_modules/
+dist/
+build/
+
+# OS / editor files
+.DS_Store
+.vscode/
