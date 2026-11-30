@@ -1,161 +1,191 @@
-from .models import User, UserActivity, Recommendations
-from fetchResults import models as ResultsModels
-from mongoengine.queryset import Q
-import json
 from datetime import datetime, timedelta, timezone
-from fetchResults import models as ResultsModels
+import logging
+
+from mongoengine.queryset import Q
+
+from fetchResults import models as results_models
+from fetchResults.filterResults import build_keyword_query
+from .models import Recommendations, User, UserActivity
+
+logger = logging.getLogger(__name__)
 
 
-def process_recommendation(user_name, search_term):
-    # search_word_array = search_term.lower().split()  # Convert search terms to array
-    search_term = search_term.lower()
-    print(search_term, "_Recommendation process")
+def process_recommendation(user_name: str, search_term: str) -> dict:
+    search_term = (search_term or '').lower()
+    logger.debug("Processing recommendation for term=%s", search_term)
+
     try:
         user_document = User.objects.get(UserName=user_name)
-    except:
+    except User.DoesNotExist:
         user_document = User(UserName=user_name)
         user_document.save()
-        print("Registered a new User: ", user_name)
-    print(user_document.UserName)
+        logger.info("Registered a new user: %s", user_name)
 
     matching_activities = [
-        activity for activity in user_document.Activity if search_term in activity.SearchTerms]
+        activity
+        for activity in user_document.Activity
+        if search_term in activity.SearchTerms
+    ]
 
-    if (len(matching_activities) == 0):
+    if not matching_activities:
         data_document = fetch_results(search_term)
-        matching_activity = [activity for activity in user_document.Activity if data_document.Topic == activity.Topic]
-        if(len(matching_activity)==0):
+        if data_document is None:
+            return {'Status': False}
+
+        matching_activity = [
+            activity
+            for activity in user_document.Activity
+            if data_document.Topic == activity.Topic
+        ]
+        if not matching_activity:
             knowledge_level = 0
             recommendation = save_recommendation_to_db(
-                search_term, data_document, knowledge_level)
-            save_new_user_to_db(user_name, search_term,
-                                recommendation, "Basic_1", data_document)
-            print("-------------------New Recommendation-------------------")
-            return {"document": data_document.to_mongo().to_dict(),
-                    "recommendation_obj": recommendation.to_mongo().to_dict(), "Status": True}
-        elif matching_activity[0].ActiveRecommendation is not None and matching_activity[0].ActiveRecommendation.Recommendation == data_document:
+                search_term, data_document, knowledge_level
+            )
+            save_new_user_to_db(
+                user_document, search_term, recommendation, 'Basic_1', data_document
+            )
+            logger.debug("Created new recommendation")
+            return {
+                'document': data_document.to_mongo().to_dict(),
+                'recommendation_obj': recommendation.to_mongo().to_dict(),
+                'Status': True,
+            }
+        elif (
+            matching_activity[0].ActiveRecommendation is not None
+            and matching_activity[0].ActiveRecommendation.Recommendation == data_document
+        ):
             matching_activity[0].SearchTerms.append(search_term)
             user_document.save()
-            print("-------------------Duplicate Recommendation-----------------")
-            return {"document": data_document.to_mongo().to_dict(),
-                    "recommendation_obj": matching_activity[0].ActiveRecommendation.to_mongo().to_dict(), "Status": True}
+            logger.debug("Returning existing active recommendation")
+            return {
+                'document': data_document.to_mongo().to_dict(),
+                'recommendation_obj': matching_activity[0]
+                .ActiveRecommendation.to_mongo()
+                .to_dict(),
+                'Status': True,
+            }
 
-    matching_activities.sort(key=lambda x: len(x.PagesAccessed), reverse=True)
+    matching_activities.sort(key=lambda activity: len(activity.PagesAccessed), reverse=True)
 
     data_document = None
     matched_activity = None
     for activity in matching_activities:
         categories = next_level(activity.Level, 0)
-        # print(activity.Topic, categories[0], categories[1])
-        data_document = ResultsModels.DataDocument.objects(
-            Q(Topic__icontains=activity.Topic) & Q(Category_A=categories[0]) & Q(Category_B=categories[1])).first()
+        data_document = results_models.DataDocument.objects(
+            Q(Topic__icontains=activity.Topic)
+            & Q(Category_A=categories[0])
+            & Q(Category_B=categories[1])
+        ).first()
         if data_document is None:
-            # print("------------------This block is running")
             categories = next_level(activity.Level, 1)
-            print(activity.Topic, categories[0], categories[1])
-            data_document = ResultsModels.DataDocument.objects(
-                Q(Topic__icontains=activity.Topic) & Q(Category_A=categories[0]) & Q(Category_B=categories[1])).first()
+            logger.debug(
+                "Falling back to next tier: topic=%s, catA=%s, catB=%s",
+                activity.Topic,
+                categories[0],
+                categories[1],
+            )
+            data_document = results_models.DataDocument.objects(
+                Q(Topic__icontains=activity.Topic)
+                & Q(Category_A=categories[0])
+                & Q(Category_B=categories[1])
+            ).first()
             matched_activity = activity
         else:
             matched_activity = activity
             break
-        # if data_document is None:
-        #     return
 
-    # process_knowledge_level(matched_activity)
-    # reccomendation = Recommendations(SearchTerm, )
     if matched_activity is not None and data_document is not None:
+        if (
+            matched_activity.ActiveRecommendation is not None
+            and matched_activity.ActiveRecommendation.Recommendation == data_document
+        ):
+            logger.debug("Returning duplicate active recommendation")
+            return {
+                'document': data_document.to_mongo().to_dict(),
+                'recommendation_obj': matched_activity.ActiveRecommendation.to_mongo().to_dict(),
+                'Status': True,
+            }
 
-        if matched_activity.ActiveRecommendation is not None and matched_activity.ActiveRecommendation.Recommendation == data_document:
-            print("-------------------Duplicate Recommendation-----------------")
-            return {"document": data_document.to_mongo().to_dict(),
-                    "recommendation_obj": matched_activity.ActiveRecommendation.to_mongo().to_dict(), "Status": True}
-        else:
-            knowledge_level = process_knowledge_level(matched_activity)
-            recommendation = save_recommendation_to_db(
-                search_term, data_document, knowledge_level)
-            matched_activity.ActiveRecommendation = recommendation
-            user_document.RecommendationsFeed.append(recommendation)
-            user_document.save()
-            print("-------------------New Recommendation-------------------")
-            return {"document": data_document.to_mongo().to_dict(),
-                    "recommendation_obj": recommendation.to_mongo().to_dict(), "Status": True}
-    else:
-        return {"Status": False}
+        knowledge_level = process_knowledge_level(matched_activity)
+        recommendation = save_recommendation_to_db(
+            search_term, data_document, knowledge_level
+        )
+        matched_activity.ActiveRecommendation = recommendation
+        user_document.RecommendationsFeed.append(recommendation)
+        user_document.save()
+        logger.debug("Created progression recommendation")
+        return {
+            'document': data_document.to_mongo().to_dict(),
+            'recommendation_obj': recommendation.to_mongo().to_dict(),
+            'Status': True,
+        }
 
-    print({"document": data_document.to_mongo().to_dict(),
-           "recommendation_obj": recommendation.to_mongo().to_dict()})
-
-    # return {"document": data_document.to_mongo().to_dict(),
-    #         "recommendation_obj": recommendation.to_mongo().to_dict()}
+    return {'Status': False}
 
 
-def next_level(level, step):
-    catergories = level.split("_")
+def next_level(level: str, step: int) -> list[str]:
+    categories = level.split('_')
     if step == 0:
-        return [catergories[0], str(int(catergories[1])+1)]
-    if (step == 1):
-        if "Basic" in catergories[0]:
-            return ["Level 1", '1']
-        else:
-            category_a = int(catergories[0].split(" ")[1])
-            return ["Level "+str(category_a+1), '1']
+        return [categories[0], str(int(categories[1]) + 1)]
+    if step == 1:
+        if 'Basic' in categories[0]:
+            return ['Level 1', '1']
+        category_a = int(categories[0].split(' ')[1])
+        return [f'Level {category_a + 1}', '1']
+    raise ValueError(f'Unsupported step value: {step}')
 
 
-def save_new_user_to_db(username, search_term, recommendation, level, data_document):
+def save_new_user_to_db(
+    user_document: User,
+    search_term: str,
+    recommendation: Recommendations,
+    level: str,
+    data_document: results_models.DataDocument,
+) -> None:
     activity = UserActivity(
         Topic=data_document.Topic,
         SearchTerms=[search_term],
         Level=level,
-        ActiveRecommendation=recommendation
+        ActiveRecommendation=recommendation,
     )
-    user = User.objects(UserName=username).first()
-    user.RecommendationsFeed.append(recommendation)
-    user.Activity.append(activity)
-    user.save()
+    user_document.RecommendationsFeed.append(recommendation)
+    user_document.Activity.append(activity)
+    user_document.save()
 
 
-def save_recommendation_to_db(search_term, data_document, knowledge_level):
+def save_recommendation_to_db(
+    search_term: str,
+    data_document: results_models.DataDocument,
+    knowledge_level: int,
+) -> Recommendations:
     est_offset = timedelta(hours=-4)
     recommendation = Recommendations(
-        SearchTerm=search_term, Recommendation=data_document, PredictedKnowledge=knowledge_level, TimeStamp=datetime.now(timezone(est_offset)))
-
+        SearchTerm=search_term,
+        Recommendation=data_document,
+        PredictedKnowledge=knowledge_level,
+        TimeStamp=datetime.now(timezone(est_offset)),
+    )
     recommendation.save()
     return recommendation
 
 
-def process_knowledge_level(activity):
-
-    unique_levels = set()
-    total_pages = ResultsModels.DataDocument.objects(
-        Topic=activity.Topic).count()
-    for page in activity.PagesAccessed:
-        unique_levels.add(page.Category_A)
-    print("------------------------", unique_levels,
-          "-----------------------------------")
+def process_knowledge_level(activity: UserActivity) -> int:
+    unique_levels = {page.Category_A for page in activity.PagesAccessed}
     pages = len(unique_levels)
-    print("No of unique pages accessed in this topic is ", pages)
-    # if pages == 0:
-    #     return 0
-    # elif pages == 1:
-    #     return 1
-    # elif pages == 2:
-    #     return 3
-    # elif pages > 2 and pages < total_pages:
-    #     return 4
-    # else:
-    #     return 5
+    logger.debug("Unique levels accessed in %s: %s", activity.Topic, pages)
     return pages
-    # print("No of unique pages accessed in this topic is ", pages)
 
 
-def fetch_results(search_term):
-    search_word_array = search_term.lower().split()  # Convert search terms to array
-    print(search_word_array)
+def fetch_results(search_term: str):
+    if not search_term or not search_term.strip():
+        return None
 
-    query = {'$or': [{'Keywords.' + key: {'$exists': True}} for key in search_word_array],
-             'Category_A': 'Level 1',
-             'Category_B': 1}
+    search_word_array = search_term.lower().split()
+    logger.debug("Fetching baseline recommendation for terms: %s", search_word_array)
 
-    result = ResultsModels.DataDocument.objects(__raw__=query).first()
-    return result
+    query = build_keyword_query(
+        search_word_array,
+        extra_filters={'Category_A': 'Level 1', 'Category_B': 1},
+    )
+    return results_models.DataDocument.objects(__raw__=query).first()

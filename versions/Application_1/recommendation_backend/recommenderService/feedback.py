@@ -1,42 +1,65 @@
-from django.apps import AppConfig
+import logging
+
+from bson import ObjectId
+from mongoengine.errors import DoesNotExist, ValidationError
+
 from .models import Recommendations
 
+logger = logging.getLogger(__name__)
 
-def UpdateFeedback(user_name, recommendation, rating_feedback, updated_rating):
 
+def _get_recommendation(recommendation: dict) -> Recommendations | None:
+    rec_id = recommendation['_id']['$oid']
+    if not ObjectId.is_valid(rec_id):
+        logger.warning("Invalid recommendation ObjectId received")
+        return None
+    return Recommendations.objects(id=rec_id).first()
+
+
+def UpdateFeedback(
+    user_name: str | None,
+    recommendation: dict,
+    rating_feedback: str | None,
+    updated_rating: str | int | None,
+) -> dict:
     try:
-        recommendation_obj = Recommendations.objects(
-            id=recommendation["_id"]['$oid']).first()
-        print(rating_feedback)
-        if rating_feedback != "yes":
-            print("This is running")
-            recommendation_obj.UpdatedKnowledge = updated_rating
-        feedback = {
-            'rating_feedback': rating_feedback
+        recommendation_obj = _get_recommendation(recommendation)
+        if recommendation_obj is None:
+            return {'Status': 'Failed'}
+
+        if rating_feedback != 'yes':
+            recommendation_obj.UpdatedKnowledge = int(updated_rating)
+
+        recommendation_obj.UserAgreement = {
+            'rating_feedback': rating_feedback,
         }
-        recommendation_obj.UserAgreement = feedback
-        print(recommendation_obj.id)
-        rec = recommendation_obj.save()
-        print(rec)
-        return {"Status": "Success"}
-    except:
-        return {"Status": "Failed"}
+        recommendation_obj.save()
+        logger.debug("Updated rating feedback for recommendation %s", recommendation_obj.id)
+        return {'Status': 'Success'}
+    except (KeyError, TypeError, ValueError, ValidationError, DoesNotExist) as exc:
+        logger.warning("Failed to update feedback: %s", exc)
+        return {'Status': 'Failed'}
 
-def UpdateRecommendationFeedback(user_name, recommendation, recommendation_feedback):
 
+def UpdateRecommendationFeedback(
+    user_name: str | None,
+    recommendation: dict,
+    recommendation_feedback: str | int | None,
+) -> dict:
     try:
-        recommendation_obj = Recommendations.objects(
-            id=recommendation["_id"]['$oid']).first()
-        print(recommendation_feedback)
+        recommendation_obj = _get_recommendation(recommendation)
+        if recommendation_obj is None:
+            return {'Status': 'Failed'}
 
-        print("recommendation_feedback:------", recommendation_feedback)
-        recommendation_obj.UserAgreement["recommendation_feedback"] = recommendation_feedback
-
-        print(recommendation_obj.id)
-
-        rec = recommendation_obj.save()
-
-        print(rec)
-        return {"Status": "Success"}
-    except:
-        return {"Status": "Failed"}
+        if recommendation_obj.UserAgreement is None:
+            recommendation_obj.UserAgreement = {}
+        recommendation_obj.UserAgreement['recommendation_feedback'] = recommendation_feedback
+        recommendation_obj.save()
+        logger.debug(
+            "Updated recommendation feedback for recommendation %s",
+            recommendation_obj.id,
+        )
+        return {'Status': 'Success'}
+    except (KeyError, TypeError, ValueError, ValidationError, DoesNotExist) as exc:
+        logger.warning("Failed to update recommendation feedback: %s", exc)
+        return {'Status': 'Failed'}
