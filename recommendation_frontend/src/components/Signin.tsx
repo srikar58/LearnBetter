@@ -1,17 +1,17 @@
 import * as React from "react";
+import { useState } from "react";
+import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Typography from "@mui/material/Typography";
+import Container from "@mui/material/Container";
+import CssBaseline from "@mui/material/CssBaseline";
+import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import Modal from "@mui/material/Modal";
 import TextField from "@mui/material/TextField";
-import Container from "@mui/material/Container";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
-import Avatar from "@mui/material/Avatar";
-import CssBaseline from "@mui/material/CssBaseline";
-import { useState } from "react";
+import Typography from "@mui/material/Typography";
 
 const style = {
-  position: "absolute" as "absolute",
+  position: "absolute" as const,
   top: "50%",
   left: "50%",
   transform: "translate(-50%, -50%)",
@@ -29,28 +29,24 @@ interface LoginModalProps {
 export default function LoginModal({
   loginOpen,
   setLoginOpen,
-}: LoginModalProps): JSX.Element {
+}: LoginModalProps): React.ReactElement {
   const handleClose = () => setLoginOpen(false);
   const [formErrors, setFormErrors] = useState({
-    username: "", // Initialize the error message as an empty string
+    username: "",
   });
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const username = String(data.get("username"));
+    const username = String(data.get("username") ?? "").trim();
 
-    // Check if the username field is empty
-    if (username.trim() === "") {
+    if (username === "") {
       setFormErrors({ username: "Username is required" });
-      return; // Don't proceed with submission
+      return;
     }
 
     localStorage.setItem("username", username);
-    console.log("Username saved to localStorage:", username);
-
     setLoginOpen(false);
-    // Clear the error message after a successful submission
     setFormErrors({ username: "" });
   };
 
@@ -93,7 +89,7 @@ export default function LoginModal({
                   name="username"
                   autoComplete="username"
                   autoFocus
-                  error={!!formErrors.username}
+                  error={Boolean(formErrors.username)}
                   helperText={formErrors.username}
                 />
                 <Button
