@@ -73,7 +73,6 @@ function RatingScale({
       const formData = new FormData();
       formData.append("recommendation", JSON.stringify(recommendationObj));
       formData.append("rating_feedback", ratingFeedback);
-      formData.append("updated_rating", "-1");
 
       const response = await fetch(`${API_BASE_URL}/update_feedback/`, {
         method: "POST",
