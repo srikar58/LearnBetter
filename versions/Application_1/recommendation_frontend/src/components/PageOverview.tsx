@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { useParams, Link, useLocation, useNavigate } from "react-router-dom";
-import { Typography, Button, Paper } from "@mui/material";
-import User from "./User";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import Button from "@mui/material/Button";
+import DOMPurify from "dompurify";
+import { API_BASE_URL } from "../config";
+import type { RecommendationObject, SearchResult } from "../types";
 import FeedbackModal from "./FeedbackModal";
 
 const styles = {
@@ -10,133 +12,144 @@ const styles = {
   },
 };
 
-interface SearchResult {
-  Topic: string;
-  Summary: string;
-  Content: string;
-  Link: string;
-  SubTopic: string;
-  ID: number;
+const EMPTY_RESULT: SearchResult = {
+  Topic: "",
+  Summary: "",
+  Content: "",
+  Link: "",
+  SubTopic: "",
+  ID: 0,
+};
+
+interface PageOverviewState {
+  document?: SearchResult;
+  recommendation_obj?: RecommendationObject;
+  isRecommendation?: boolean;
 }
 
-interface RecommendationObj {
-  _id: {
-    $oid: string
-  },
-  SearchTerm: string,
-  PredictedKnowledge: number,
-}
-
-function PageOverview(): JSX.Element {
-  // const { resultId } = useParams<{ resultId: string }>();
-  const [result, setResult] = useState<SearchResult>({
-    Topic: "",
-    Summary: "",
-    Content: "",
-    Link: "",
-    SubTopic: "",
-    ID: 0,
-  });
-
+function PageOverview(): React.ReactElement {
   const location = useLocation();
-  // console.log(location.state.recommendation_obj)
+  const navigate = useNavigate();
+  const { pageID, term } = useParams<{ pageID: string; term: string }>();
+  const state = (location.state as PageOverviewState | null) ?? null;
 
-  // const [searchTerm, setSearchTerm] = useState<String>(props.searchTerm);
-  const { pageID } = useParams<{ pageID: string }>();
-  const { term } = useParams<{ term: string }>();
-  const [username, setUsername] = useState<string | null>(
-    localStorage.getItem("username")
+  const [result, setResult] = useState<SearchResult>(
+    state?.document ?? EMPTY_RESULT
   );
-
-  // const [feedbackValue, setFeedbackValue] = useState<number>(-1);
-  const [isRecommendation, setIsRecommendation] = useState<boolean>(false);
+  const [isRecommendation, setIsRecommendation] = useState<boolean>(
+    Boolean(state?.isRecommendation)
+  );
+  const [recommendationObj, setRecommendationObj] = useState<
+    RecommendationObject | undefined
+  >(state?.recommendation_obj);
   const [isFeedbackModalOpen, setFeedbackModalOpen] = useState(false);
-  const [recommendationObj, setRecommendationObj] = useState<RecommendationObj>()
-  const [feedbackSubmitted, setFeedbackSubmitted] = useState<boolean>(false);
-  const navigate= useNavigate();
 
   useEffect(() => {
-    // Fetch result details based on resultId
-    setUsername(localStorage.getItem("username"));
-    setResult(location.state.document)
-    setIsRecommendation(location.state.isRecommendation)
-    console.log(location.state.recommendation_obj)
-    if(isRecommendation){
-      setRecommendationObj(location.state.recommendation_obj)
-      console.log("-----------", recommendationObj)
+    if (state?.document) {
+      setResult(state.document);
+      setIsRecommendation(Boolean(state.isRecommendation));
+      setRecommendationObj(state.recommendation_obj);
+      return;
     }
-  }, [result]);
 
-  const handleFeedbackSubmit = async (feedback: String, willingFeedback: String) => {
+    if (!pageID) {
+      return;
+    }
 
-    console.log("Feedback submitted:", feedback);
-    setFeedbackSubmitted(false);
+    let cancelled = false;
+    const fetchResultDetails = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/get_page/?pageID=${encodeURIComponent(pageID)}`
+        );
+        if (!response.ok) {
+          throw new Error("Failed to fetch result details");
+        }
+        const resultData: SearchResult = await response.json();
+        if (!cancelled) {
+          setResult(resultData);
+        }
+      } catch (error) {
+        console.error("An error occurred:", error);
+      }
+    };
+
+    fetchResultDetails();
+    return () => {
+      cancelled = true;
+    };
+  }, [pageID, state]);
+
+  const resultsPath = `/results/${encodeURIComponent(term ?? "")}`;
+
+  const handleFeedbackSubmit = async (
+    feedback: string,
+    willingFeedback: string
+  ) => {
+    const username = localStorage.getItem("username");
     const headers = { Username: String(username) };
     try {
       const formData = new FormData();
-
       formData.append("recommendation", JSON.stringify(recommendationObj));
-      formData.append("recommendation_feedback", String(feedback));
-      formData.append("willingness_feedback", String(willingFeedback));
-      const response = await fetch("http://127.0.0.1:8001/update_recommendation_feedback/", {
-        method: "POST",
-        body: formData,
-        headers,
-      });
+      formData.append("recommendation_feedback", feedback);
+      formData.append("willingness_feedback", willingFeedback);
+
+      const response = await fetch(
+        `${API_BASE_URL}/update_recommendation_feedback/`,
+        {
+          method: "POST",
+          body: formData,
+          headers,
+        }
+      );
 
       if (!response.ok) {
-        throw Error(response.statusText);
+        throw new Error(response.statusText);
       }
 
-      const json_response = await response.json();
-
-      console.log(json_response);
-      if (json_response.Status === "Success") {
-        setFeedbackSubmitted(true);
-        navigate("/results/"+term);
+      const jsonResponse = await response.json();
+      if (jsonResponse.Status === "Success") {
+        setFeedbackModalOpen(false);
+        navigate(resultsPath);
       }
-      else{
-        setFeedbackSubmitted(false);
-      }
-    } catch (e) {
-      console.log("Some error");
+    } catch (error) {
+      console.error("Failed to submit feedback:", error);
     }
-
-    // navigate("/your-desired-page"); 
   };
 
-  const handleBackToResults = ()=>{
-    console.log("Back to Results clicked")
-    if(isRecommendation){
-      console.log("Is this even running")
+  const handleBackToResults = () => {
+    if (isRecommendation && recommendationObj) {
       setFeedbackModalOpen(true);
+    } else {
+      navigate(resultsPath);
     }
-    else{
-      navigate("/results/"+term);
-    }
-  }
-
+  };
 
   return (
     <div>
       <div className="resultsSection">
-        <div className="result" key="1">
+        <div className="result" key={result.ID}>
           <h3>{result.Topic}</h3>
           <p className="subtopic">{result.SubTopic}</p>
-          {/* <p>{result.Summary}</p> */}
-          <p dangerouslySetInnerHTML={{ __html: result.Content }}></p>
+          <p
+            dangerouslySetInnerHTML={{
+              __html: DOMPurify.sanitize(result.Content),
+            }}
+          />
         </div>
-        <Button variant="outlined" style={styles.backButton} onClick={handleBackToResults}>
+        <Button
+          variant="outlined"
+          style={styles.backButton}
+          onClick={handleBackToResults}
+        >
           Back to Results
         </Button>
       </div>
-      {/* Render the FeedbackModal */}
       <FeedbackModal
         open={isFeedbackModalOpen}
-        onClose={() => setFeedbackModalOpen(false)} // Close the modal
+        onClose={() => setFeedbackModalOpen(false)}
         onFeedbackSubmit={(recommendationFeedback, willingFeedback) => {
-          // setFeedbackValue(feedback); // Update the feedback value
-          handleFeedbackSubmit(recommendationFeedback, willingFeedback); // Submit feedback and navigate
+          handleFeedbackSubmit(recommendationFeedback, willingFeedback);
         }}
       />
     </div>

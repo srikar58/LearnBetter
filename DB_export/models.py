@@ -22,7 +22,7 @@ class Recommendations(mongoengine.Document):
     UserAgreement = mongoengine.DictField()
     UpdatedKnowledge = mongoengine.IntField()
     TimeStamp = mongoengine.DateTimeField()
-    RecommendationLevel = mongoengine.StringField
+    RecommendationLevel = mongoengine.StringField()
 
 
 class UserActivity(mongoengine.EmbeddedDocument):

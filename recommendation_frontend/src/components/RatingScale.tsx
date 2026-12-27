@@ -1,56 +1,61 @@
-import React, { useState, useEffect } from "react";
-import { Typography, Slider, Button, Box } from "@mui/material";
-import { Radio, RadioGroup, FormControlLabel } from "@mui/material";
+import React, { useEffect, useState } from "react";
+import {
+  Box,
+  Button,
+  FormControlLabel,
+  Radio,
+  RadioGroup,
+  Slider,
+  Typography,
+} from "@mui/material";
+import { API_BASE_URL } from "../config";
+import type { RecommendationObject } from "../types";
 
-interface RecommendationObject {
-  _id: {
-    $oid: string;
-  };
-  SearchTerm: string;
-  PredictedKnowledge: number;
-}
+const marks = [
+  { value: 0, label: "0" },
+  { value: 1, label: "1" },
+  { value: 2, label: "2" },
+  { value: 3, label: "3" },
+  { value: 4, label: "4" },
+  { value: 5, label: "5" },
+];
 
 interface RatingScaleProps {
   recommendationObj: RecommendationObject;
   onFeedbackSent: () => void;
 }
 
-function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
+function RatingScale({
+  recommendationObj,
+  onFeedbackSent,
+}: RatingScaleProps): React.ReactElement {
   const [ratings, setRatings] = useState(recommendationObj.PredictedKnowledge);
-
   const [updatedRating, setUpdatedRating] = useState<number>(-1);
   const [ratingFeedback, setRatingFeedback] = useState<string>("");
-  const [scaleDisabled, setScaleDisable] = useState<boolean>(true);
-
-  const username = localStorage.getItem("username");
-
-  const [feedbackButtonDisabled, setFeedbackButtonDisabled] =
-    useState<boolean>(true);
-  console.log(recommendationObj);
-  console.log(recommendationObj.PredictedKnowledge);
-
+  const [scaleDisabled, setScaleDisabled] = useState<boolean>(true);
   const [feedbackTabEnable, setFeedbackTabEnable] = useState<boolean>(true);
-
-  const [feedbackSent, setFeedbackSent] = useState(false);
 
   useEffect(() => {
     setRatings(recommendationObj.PredictedKnowledge);
-    console.log(ratingFeedback);
-    if ((ratingFeedback !== "" && ratings!==recommendationObj.PredictedKnowledge) || ratingFeedback ==="yes") {
-      setFeedbackButtonDisabled(false);
-    } else{
-      setFeedbackButtonDisabled(true)
-    }
-  }, [recommendationObj, ratingFeedback, updatedRating]);
+    setUpdatedRating(-1);
+    setRatingFeedback("");
+    setScaleDisabled(true);
+    setFeedbackTabEnable(true);
+  }, [recommendationObj]);
+
+  const feedbackButtonDisabled = !(
+    ratingFeedback === "yes" ||
+    (ratingFeedback !== "" && ratings !== recommendationObj.PredictedKnowledge)
+  );
 
   const handleRatingFeedbackChange = (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
-    setScaleDisable(event.target.value === "yes");
+    setScaleDisabled(event.target.value === "yes");
     setRatingFeedback(event.target.value);
   };
 
-  const handleRatingChange = (newValue: number) => {
+  const handleRatingChange = (newValue: number | number[]) => {
     if (typeof newValue === "number") {
       setUpdatedRating(newValue);
       setRatings(newValue);
@@ -58,64 +63,33 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
   };
 
   const handleUpdate = async () => {
+    const username = localStorage.getItem("username");
     const headers = { Username: String(username) };
     try {
       const formData = new FormData();
-
       formData.append("recommendation", JSON.stringify(recommendationObj));
       formData.append("rating_feedback", ratingFeedback);
       formData.append("updated_rating", String(updatedRating));
-      const response = await fetch("http://127.0.0.1:8000/update_feedback/", {
+
+      const response = await fetch(`${API_BASE_URL}/update_feedback/`, {
         method: "POST",
         body: formData,
         headers,
       });
 
       if (!response.ok) {
-        throw Error(response.statusText);
+        throw new Error(response.statusText);
       }
 
-      const json_response = await response.json();
-
-      console.log(json_response);
-      if (json_response.Status === "Success") {
+      const jsonResponse = await response.json();
+      if (jsonResponse.Status === "Success") {
         setFeedbackTabEnable(false);
-        setFeedbackSent(true); // Set feedbackSent to true
         onFeedbackSent();
       }
-    } catch (e) {
-      console.log("Some error");
+    } catch (error) {
+      console.error("Failed to submit feedback:", error);
     }
-
-    console.log("Ratings:", ratings);
   };
-
-  const marks = [
-    {
-      value: 0,
-      label: '0',
-    },
-    {
-      value: 1,
-      label: '1',
-    },
-    {
-      value: 2,
-      label: '2',
-    },
-    {
-      value: 3,
-      label: '3',
-    },
-    {
-      value: 4,
-      label: '4',
-    },
-    {
-      value: 5,
-      label: '5',
-    },
-  ];
 
   return (
     <div style={{ marginTop: "10px" }}>
@@ -130,7 +104,7 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
           <div style={{ position: "relative" }}>
             <Slider
               value={ratings}
-              onChange={(e, newValue) => handleRatingChange(newValue as number)}
+              onChange={(_e, newValue) => handleRatingChange(newValue)}
               min={0}
               max={5}
               step={1}
@@ -139,10 +113,10 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
             />
           </div>
           <div className="scaleValues">
-                <span>Disagree</span>
-                <span>Agree</span>
-            </div>
-          <Box mt={1}>
+            <span>Disagree</span>
+            <span>Agree</span>
+          </div>
+          <Box sx={{ mt: 1 }}>
             <Typography style={{ fontSize: "1rem" }}>
               Do you think the level of your understanding is correct?
             </Typography>
@@ -152,26 +126,26 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
               name="ratingFeedback"
               value={ratingFeedback}
               onChange={handleRatingFeedbackChange}
-              row // Use 'row' to display radio buttons horizontally
-              sx={{fontSize:"1rem"}}
+              row
+              sx={{ fontSize: "1rem" }}
             >
               <FormControlLabel
                 value="yes"
-                control={<Radio size="small"/>}
+                control={<Radio size="small" />}
                 label="Yes"
-                labelPlacement="end" // Adjust label placement as needed
+                labelPlacement="end"
               />
               <FormControlLabel
                 value="no"
-                control={<Radio size="small"/>}
+                control={<Radio size="small" />}
                 label="No"
-                labelPlacement="end" // Adjust label placement as needed
+                labelPlacement="end"
               />
               <FormControlLabel
                 value="maybe"
-                control={<Radio size="small"/>}
+                control={<Radio size="small" />}
                 label="Maybe"
-                labelPlacement="end" // Adjust label placement as needed
+                labelPlacement="end"
               />
             </RadioGroup>
             <p style={{ fontSize: "15px" }}>
@@ -180,7 +154,7 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
                 : "Adjust the slider above to match your actual level of understanding"}
             </p>
           </div>
-          <Box mt={2}>
+          <Box sx={{ mt: 2 }}>
             <Button
               variant="contained"
               color="primary"
@@ -192,7 +166,7 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
           </Box>
         </div>
       ) : (
-        <Typography align="center" fontWeight="bold">
+        <Typography align="center" sx={{ fontWeight: "bold" }}>
           Thank you for providing Feedback for this Item!
         </Typography>
       )}

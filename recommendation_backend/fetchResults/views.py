@@ -1,50 +1,58 @@
-from django.shortcuts import render
+import logging
+
 from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
-from .filterResults import process_filter
-import json
-from bson import json_util
+
+from recommendation.http_utils import bson_json_response
 from recommenderService import processRecommendation
 from .fetchPage import fetchPage
-# Create your views here.
+from .filterResults import process_filter
+
+logger = logging.getLogger(__name__)
 
 
-@csrf_exempt
 def filter_results_api(request):
-    if request.method == 'GET':
-        print(request.GET)
-        search_word = request.GET.get('search_term')
-        user = request.headers.get('Username')
-        results = process_filter(search_word)
-        if (len(results) == 0):
-            response = {"Status": "Not Found"}
-        else:
-            recommendation = processRecommendation.process_recommendation(
-                user, search_word)
-            print(type(recommendation))
-            print(type(results))
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Invalid request method'}, status=405)
 
-            # print(type(result[0]))
-            response = {'results': results,
-                        'recommendation': recommendation, "Status": "Success"}
+    search_word = request.GET.get('search_term')
+    if search_word is None:
+        return JsonResponse({'error': 'Missing search_term parameter'}, status=400)
 
-        serialised_result = json.loads(json_util.dumps(response))
-        return JsonResponse(serialised_result, safe=False)
+    user = request.headers.get('Username')
+    logger.debug("filter_results called for user=%s", user)
+
+    results = process_filter(search_word)
+    if not results:
+        response = {'Status': 'Not Found'}
     else:
-        return JsonResponse({'error': 'Invalid request method'})
+        recommendation = processRecommendation.process_recommendation(
+            user, search_word
+        )
+        response = {
+            'results': results,
+            'recommendation': recommendation,
+            'Status': 'Success',
+        }
+
+    return bson_json_response(response)
 
 
-@csrf_exempt
 def fetch_result_api(request):
-    if request.method == 'GET':
-        print(request.GET)
-        pageID = request.GET.get('pageID')
-        user = request.headers.get('Username')
-        result = fetchPage(user, pageID)
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Invalid request method'}, status=405)
 
-        # print(type(result[0]))
+    raw_page_id = request.GET.get('pageID')
+    if raw_page_id is None:
+        return JsonResponse({'error': 'Missing pageID parameter'}, status=400)
 
-        serialised_result = json.loads(json_util.dumps(result))
-        return JsonResponse(serialised_result, safe=False)
-    else:
-        return JsonResponse({'error': 'Invalid request method'})
+    try:
+        page_id = int(raw_page_id)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid pageID parameter'}, status=400)
+
+    user = request.headers.get('Username')
+    result = fetchPage(user, page_id)
+    if result is None:
+        return JsonResponse({'error': 'Page not found'}, status=404)
+
+    return bson_json_response(result)

@@ -1,66 +1,74 @@
-import mongoengine
-import pandas as pd
 from collections import defaultdict
+import os
 import sys
 
-# Define your MongoDB connection settings
-MONGO_DB_NAME = 'recommendation'
-MONGO_DB_HOST = 'localhost'
-MONGO_DB_PORT = 27017  # Default MongoDB port
+import mongoengine
+import pandas as pd
 
-# Connect to MongoDB using MongoEngine
-mongoengine.connect(
-    db=MONGO_DB_NAME,
-    host=MONGO_DB_HOST,
-    port=MONGO_DB_PORT,
-)
+from fetchResults.models import DataDocument
 
-# Define your MongoDB Document using MongoEngine
-class DataDocument(mongoengine.Document):
-    ID = mongoengine.IntField()
-    Topic = mongoengine.StringField()
-    SubTopic = mongoengine.StringField()
-    Link = mongoengine.StringField()
-    Category_A = mongoengine.StringField()
-    Category_B = mongoengine.IntField()
-    Summary = mongoengine.StringField()
-    Content = mongoengine.StringField()
-    # Keywords = mongoengine.ListField(mongoengine.StringField())
-    Keywords = mongoengine.DictField()
+DEFAULT_DB_NAME = 'recommendation'
 
-# Path to your ODS file
-ods_file_path = sys.argv[1]
 
-# Read data from the ODS file using pandas
-data_df = pd.read_excel(ods_file_path)
-
-# Loop through each row and create a MongoDB document
-for index, row in data_df.iterrows():
-    # keywords = []
-    # keywords.extend(row['Topic'].split())
-    # keywords.extend(row['Sub-topic'].split())
-    # keywords.extend(row['Summary'].split())
-
-    keyword_counts = defaultdict(int)
-    keywords = row['Topic'].split() + row['Sub-topic'].split() + row['Content'].split()
-    
-    for keyword in keywords:
-        keyword_counts[keyword.lower()] += 1
-
-    document = DataDocument(
-        ID=row['ID'],
-        Topic=row['Topic'],
-        SubTopic=row['Sub-topic'],
-        Link=row['Link'],
-        Category_A=row['Category_A'],
-        Category_B=int(row['Category_B']),
-        Summary=row['Summary'],
-        Content=row['Content'],
-        Keywords=dict(keyword_counts)
+def connect_db() -> None:
+    mongoengine.connect(
+        db=os.environ.get('MONGO_DB_NAME', DEFAULT_DB_NAME),
+        host=os.environ.get('MONGO_DB_HOST', 'localhost'),
+        port=int(os.environ.get('MONGO_DB_PORT', '27017')),
     )
-    try:
-        document.save()
-    except mongoengine.ValidationError as e:
-        print(f"Validation error: {e}")
 
-print("Data saved to MongoDB.")
+
+def populate_from_ods(ods_file_path: str) -> int:
+    data_df = pd.read_excel(ods_file_path)
+    saved_count = 0
+
+    for _, row in data_df.iterrows():
+        topic = '' if pd.isna(row['Topic']) else str(row['Topic'])
+        sub_topic = '' if pd.isna(row['Sub-topic']) else str(row['Sub-topic'])
+        content = '' if pd.isna(row['Content']) else str(row['Content'])
+        summary = '' if pd.isna(row['Summary']) else str(row['Summary'])
+        link = '' if pd.isna(row['Link']) else str(row['Link'])
+        category_a = '' if pd.isna(row['Category_A']) else str(row['Category_A'])
+
+        keyword_counts: dict[str, int] = defaultdict(int)
+        keywords = topic.split() + sub_topic.split() + content.split()
+        for keyword in keywords:
+            keyword_counts[keyword.lower()] += 1
+
+        document = DataDocument(
+            ID=int(row['ID']),
+            Topic=topic,
+            SubTopic=sub_topic,
+            Link=link,
+            Category_A=category_a,
+            Category_B=int(row['Category_B']),
+            Summary=summary,
+            Content=content,
+            Keywords=dict(keyword_counts),
+        )
+        try:
+            document.save()
+            saved_count += 1
+        except mongoengine.ValidationError as exc:
+            print(f"Validation error for ID {row['ID']}: {exc}")
+
+    return saved_count
+
+
+def main() -> None:
+    if len(sys.argv) < 2:
+        print("Usage: python populate.py <ods_file_path>")
+        sys.exit(1)
+
+    ods_file_path = sys.argv[1]
+    if not os.path.isfile(ods_file_path):
+        print(f"File not found: {ods_file_path}")
+        sys.exit(1)
+
+    connect_db()
+    count = populate_from_ods(ods_file_path)
+    print(f"Saved {count} documents to MongoDB.")
+
+
+if __name__ == '__main__':
+    main()

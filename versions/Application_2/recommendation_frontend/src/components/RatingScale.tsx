@@ -1,163 +1,100 @@
-import React, { useState, useEffect } from "react";
-import { Typography, Slider, Button, Box } from "@mui/material";
-import { Radio, RadioGroup, FormControlLabel } from "@mui/material";
+import React, { useEffect, useState } from "react";
+import {
+  Box,
+  Button,
+  FormControlLabel,
+  Radio,
+  RadioGroup,
+  Typography,
+} from "@mui/material";
+import { API_BASE_URL } from "../config";
+import type { RecommendationObject } from "../types";
 import CircularProgressBar from "./ProgressBar";
 import ViewRecommendationModal from "./ViewRecommendationModal";
-interface RecommendationObject {
-  _id: {
-    $oid: string;
-  };
-  SearchTerm: string;
-  PredictedKnowledge: number;
-}
 
 interface RatingScaleProps {
   recommendationObj: RecommendationObject;
   onFeedbackSent: () => void;
 }
 
-function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
+function RatingScale({
+  recommendationObj,
+  onFeedbackSent,
+}: RatingScaleProps): React.ReactElement {
   const [ratings, setRatings] = useState(recommendationObj.PredictedKnowledge);
-
-  const [updatedRating, setUpdatedRating] = useState<number>(-1);
   const [ratingFeedback, setRatingFeedback] = useState<string>("");
-  const [scaleDisabled, setScaleDisable] = useState<boolean>(true);
-
-  const username = localStorage.getItem("username");
-
-  const [feedbackButtonDisabled, setFeedbackButtonDisabled] = useState<boolean>(true);
-
-  const [recommendationViewFeedback, setRecommendationViewFeedback] = useState<String>("");
-
-  const [feedbackSubmitted, setFeedbackSubmitted] = useState<boolean>(false);
-
-  const [isRecommendationViewsModalOpen, setIsRecommendationViewsModalOpen] = useState<boolean>(false);
-  console.log(recommendationObj);
-  console.log(recommendationObj.PredictedKnowledge);
-
   const [feedbackTabEnable, setFeedbackTabEnable] = useState<boolean>(true);
-
-  const [feedbackSent, setFeedbackSent] = useState(false);
+  const [isRecommendationViewsModalOpen, setIsRecommendationViewsModalOpen] =
+    useState<boolean>(false);
 
   useEffect(() => {
     setRatings(recommendationObj.PredictedKnowledge);
+    setRatingFeedback("");
+    setFeedbackTabEnable(true);
+    setIsRecommendationViewsModalOpen(false);
+  }, [recommendationObj]);
 
-    console.log(ratingFeedback);
-    if (ratingFeedback !== "") {
-      setFeedbackButtonDisabled(false);
-    }
-  }, [recommendationObj, ratingFeedback]);
+  const feedbackButtonDisabled = ratingFeedback === "";
 
-  const handleRatingFeedbackChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    setScaleDisable(event.target.value === "yes");
-    setRatingFeedback(event.target.value);
-  };
-
-  const handleRecommendationviewFeedbackSubmit = async (feedback: String) => {
-
-    console.log("Feedback submitted:", feedback);
-    setFeedbackSubmitted(false);
+  const handleRecommendationViewFeedbackSubmit = async (feedback: string) => {
+    const username = localStorage.getItem("username");
     const headers = { Username: String(username) };
     try {
       const formData = new FormData();
-
       formData.append("recommendation", JSON.stringify(recommendationObj));
-      formData.append("recommendation_feedback", String(feedback));
-      const response = await fetch("http://127.0.0.1:8002/update_recommendation_view_feedback/", {
-        method: "POST",
-        body: formData,
-        headers,
-      });
+      formData.append("recommendation_feedback", feedback);
+
+      const response = await fetch(
+        `${API_BASE_URL}/update_recommendation_view_feedback/`,
+        {
+          method: "POST",
+          body: formData,
+          headers,
+        }
+      );
 
       if (!response.ok) {
-        throw Error(response.statusText);
+        throw new Error(response.statusText);
       }
 
-      const json_response = await response.json();
-
-      console.log(json_response);
-      if (json_response.Status === "Success") {
-        setFeedbackSubmitted(true);
+      const jsonResponse = await response.json();
+      if (jsonResponse.Status === "Success") {
         setIsRecommendationViewsModalOpen(false);
       }
-      else{
-        setFeedbackSubmitted(false);
-      }
-    } catch (e) {
-      console.log("Some error");
-    }
-  };
-
-  const handleRatingChange = (newValue: number) => {
-    if (typeof newValue === "number") {
-      setUpdatedRating(newValue);
-      setRatings(newValue);
+    } catch (error) {
+      console.error("Failed to submit recommendation view feedback:", error);
     }
   };
 
   const handleUpdate = async () => {
+    const username = localStorage.getItem("username");
     const headers = { Username: String(username) };
     try {
       const formData = new FormData();
-
       formData.append("recommendation", JSON.stringify(recommendationObj));
       formData.append("rating_feedback", ratingFeedback);
-      formData.append("updated_rating", String(updatedRating));
-      const response = await fetch("http://127.0.0.1:8002/update_feedback/", {
+      formData.append("updated_rating", "-1");
+
+      const response = await fetch(`${API_BASE_URL}/update_feedback/`, {
         method: "POST",
         body: formData,
         headers,
       });
 
       if (!response.ok) {
-        throw Error(response.statusText);
+        throw new Error(response.statusText);
       }
 
-      const json_response = await response.json();
-
-      console.log(json_response);
-      if (json_response.Status === "Success") {
+      const jsonResponse = await response.json();
+      if (jsonResponse.Status === "Success") {
         setFeedbackTabEnable(false);
-        setFeedbackSent(true); // Set feedbackSent to true
         onFeedbackSent();
+        setIsRecommendationViewsModalOpen(true);
       }
-    } catch (e) {
-      console.log("Some error");
+    } catch (error) {
+      console.error("Failed to submit feedback:", error);
     }
-
-    setIsRecommendationViewsModalOpen(true);
-
-    console.log("Ratings:", ratings);
   };
-
-  const marks = [
-    {
-      value: 0,
-      label: "0",
-    },
-    {
-      value: 1,
-      label: "1",
-    },
-    {
-      value: 2,
-      label: "2",
-    },
-    {
-      value: 3,
-      label: "3",
-    },
-    {
-      value: 4,
-      label: "4",
-    },
-    {
-      value: 5,
-      label: "5",
-    },
-  ];
 
   return (
     <div style={{ marginTop: "10px" }}>
@@ -176,7 +113,7 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
               radius={50}
             />
           </div>
-          <Box mt={1}>
+          <Box sx={{ mt: 1 }}>
             <Typography>
               Do you think the level of your understanding is correct?
             </Typography>
@@ -185,31 +122,31 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
             <RadioGroup
               name="ratingFeedback"
               value={ratingFeedback}
-              onChange={handleRatingFeedbackChange}
-              row // Use 'row' to display radio buttons horizontally
+              onChange={(e) => setRatingFeedback(e.target.value)}
+              row
             >
               <FormControlLabel
                 value="yes"
                 control={<Radio />}
                 label="Yes"
-                labelPlacement="end" // Adjust label placement as needed
+                labelPlacement="end"
               />
               <FormControlLabel
                 value="no"
                 control={<Radio />}
                 label="No"
-                labelPlacement="end" // Adjust label placement as needed
+                labelPlacement="end"
               />
               <FormControlLabel
                 value="maybe"
                 control={<Radio />}
                 label="Maybe"
-                labelPlacement="end" // Adjust label placement as needed
+                labelPlacement="end"
               />
             </RadioGroup>
             <p>Please Submit the Feedback</p>
           </div>
-          <Box mt={2}>
+          <Box sx={{ mt: 2 }}>
             <Button
               variant="contained"
               color="primary"
@@ -223,15 +160,15 @@ function RatingScale({ recommendationObj, onFeedbackSent }: RatingScaleProps) {
       ) : (
         <div>
           <ViewRecommendationModal
-          open={isRecommendationViewsModalOpen}
-          onClose={() => setIsRecommendationViewsModalOpen(false)} // Close the modal
-          onRecommendationFeedbackSubmit={(feedback) => {
-            setRecommendationViewFeedback(feedback); // Update the feedback value
-            handleRecommendationviewFeedbackSubmit(feedback); // Submit feedback and navigate
-          }}
+            open={isRecommendationViewsModalOpen}
+            onClose={() => setIsRecommendationViewsModalOpen(false)}
+            onRecommendationFeedbackSubmit={
+              handleRecommendationViewFeedbackSubmit
+            }
           />
-          <Typography align="center" fontWeight="bold">
-            The System will use this information to improve the system in the future!
+          <Typography align="center" sx={{ fontWeight: "bold" }}>
+            The System will use this information to improve the system in the
+            future!
           </Typography>
         </div>
       )}

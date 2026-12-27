@@ -1,14 +1,17 @@
 import * as React from "react";
+import { useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Typography from "@mui/material/Typography";
-import Modal from "@mui/material/Modal";
 import Container from "@mui/material/Container";
 import CssBaseline from "@mui/material/CssBaseline";
-import { useState } from "react";
-import { Slider, Radio, RadioGroup, FormControlLabel } from "@mui/material";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import Modal from "@mui/material/Modal";
+import Radio from "@mui/material/Radio";
+import RadioGroup from "@mui/material/RadioGroup";
+import Typography from "@mui/material/Typography";
+
 const style = {
-  position: "absolute" as "absolute",
+  position: "absolute" as const,
   top: "50%",
   left: "50%",
   transform: "translate(-50%, -50%)",
@@ -19,27 +22,27 @@ const style = {
 };
 
 interface RecommendationFeedbackModalProps {
-    open: boolean;
-    onClose: () => void;
-    onRecommendationFeedbackSubmit: (feedback: String) => void;
-  }
+  open: boolean;
+  onClose: () => void;
+  onRecommendationFeedbackSubmit: (feedback: string) => void;
+}
 
-export default function ViewRecommendationModal({open,onClose,onRecommendationFeedbackSubmit}: RecommendationFeedbackModalProps): JSX.Element {
-    const [recommendationViewFeedback, setRecommendationViewFeedback] = useState<String>("");
-    const handleSubmit = () => {
-        onRecommendationFeedbackSubmit(recommendationViewFeedback);
-      };
-    
-    const handleRatingFeedbackChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-    ) => {
-        setRecommendationViewFeedback(event.target.value);
-    };
+export default function ViewRecommendationModal({
+  open,
+  onClose,
+  onRecommendationFeedbackSubmit,
+}: RecommendationFeedbackModalProps): React.ReactElement {
+  const [recommendationViewFeedback, setRecommendationViewFeedback] =
+    useState<string>("");
+
+  const handleSubmit = () => {
+    onRecommendationFeedbackSubmit(recommendationViewFeedback);
+  };
+
   return (
     <div className="overlay hidden">
       <Modal
         open={open}
-        // onClose={onClose}
         aria-labelledby="modal-modal-title"
         aria-describedby="modal-modal-description"
       >
@@ -56,57 +59,59 @@ export default function ViewRecommendationModal({open,onClose,onRecommendationFe
               <Typography component="h1" variant="h5">
                 Feedback
               </Typography>
-              <Typography component="h2" textAlign={"left"}>  How willing are you to view the recommended item?</Typography>
-            <div style={{ position: "relative",width:"100%" }}>
-            <RadioGroup
-              name="ratingFeedback"
-              value={recommendationViewFeedback}
-              onChange={handleRatingFeedbackChange}
-               // Use 'row' to display radio buttons horizontally
-            >
-              <FormControlLabel
-                value="not willing"
-                control={<Radio />}
-                label="Not willing"
-                labelPlacement="end" // Adjust label placement as needed
-              />
-              <FormControlLabel
-                value="not really willing"
-                control={<Radio />}
-                label="Not really willing"
-                labelPlacement="end" // Adjust label placement as needed
-              />
-              <FormControlLabel
-                value="undecided"
-                control={<Radio />}
-                label="undecided"
-                labelPlacement="end" // Adjust label placement as needed
-              />
-              <FormControlLabel
-                value="somewhat willing"
-                control={<Radio />}
-                label="Somewhat willing"
-                labelPlacement="end" // Adjust label placement as needed
-              />
-              <FormControlLabel
-                value="willing"
-                control={<Radio />}
-                label="Willing"
-                labelPlacement="end" // Adjust label placement as needed
-              />
-            </RadioGroup>
-
-            </div>
-            <Button
+              <Typography component="h2" sx={{ textAlign: "left" }}>
+                How willing are you to view the recommended item?
+              </Typography>
+              <div style={{ position: "relative", width: "100%" }}>
+                <RadioGroup
+                  name="ratingFeedback"
+                  value={recommendationViewFeedback}
+                  onChange={(e) =>
+                    setRecommendationViewFeedback(e.target.value)
+                  }
+                >
+                  <FormControlLabel
+                    value="not willing"
+                    control={<Radio />}
+                    label="Not willing"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="not really willing"
+                    control={<Radio />}
+                    label="Not really willing"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="undecided"
+                    control={<Radio />}
+                    label="undecided"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="somewhat willing"
+                    control={<Radio />}
+                    label="Somewhat willing"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="willing"
+                    control={<Radio />}
+                    label="Willing"
+                    labelPlacement="end"
+                  />
+                </RadioGroup>
+              </div>
+              <Button
                 type="submit"
                 fullWidth
                 variant="contained"
                 sx={{ mt: 3, mb: 2 }}
                 onClick={handleSubmit}
-                disabled={recommendationViewFeedback===""}
-            >
+                disabled={recommendationViewFeedback === ""}
+              >
                 Submit
-            </Button>
+              </Button>
             </Box>
           </Container>
         </Box>
