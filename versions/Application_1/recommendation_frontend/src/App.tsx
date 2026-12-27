@@ -1,9 +1,11 @@
+import React from "react";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import Home from "./components/Home";
-import ResultsPage from "./components/ResultsPage";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
 import PageOverview from "./components/PageOverview";
+import ResultsPage from "./components/ResultsPage";
 import User from "./components/User";
-export default function App(): JSX.Element {
+
+export default function App(): React.ReactElement {
   return (
     <BrowserRouter>
       <User />

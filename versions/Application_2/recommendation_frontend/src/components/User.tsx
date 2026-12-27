@@ -1,24 +1,23 @@
 import * as React from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import AppBar from "@mui/material/AppBar";
+import AutoStoriesIcon from "@mui/icons-material/AutoStories";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Container from "@mui/material/Container";
 import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
-import Container from "@mui/material/Container";
-import Button from "@mui/material/Button";
-import { useNavigate } from "react-router-dom";
-import { useState } from "react";
 import LoginModal from "./Signin";
-import AutoStoriesIcon from "@mui/icons-material/AutoStories";
 
-function User() {
-  const [userName, setUserName] = useState<String | null>(
+function User(): React.ReactElement {
+  const [userName, setUserName] = useState<string | null>(() =>
     localStorage.getItem("username")
   );
-
   const navigate = useNavigate();
   const [loginOpen, setLoginOpen] = useState<boolean>(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     setUserName(localStorage.getItem("username"));
   }, [loginOpen]);
 
@@ -26,6 +25,7 @@ function User() {
     localStorage.removeItem("username");
     setUserName(null);
   };
+
   return (
     <AppBar position="relative">
       <Container maxWidth="xl">
@@ -75,4 +75,5 @@ function User() {
     </AppBar>
   );
 }
+
 export default User;

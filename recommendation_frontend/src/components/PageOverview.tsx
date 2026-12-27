@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
-import { Typography, Button, Paper } from "@mui/material";
-import User from "./User";
+import { Link, useParams } from "react-router-dom";
+import Button from "@mui/material/Button";
+import DOMPurify from "dompurify";
+import { API_BASE_URL } from "../config";
+import type { SearchResult } from "../types";
 
 const styles = {
   backButton: {
@@ -9,38 +11,30 @@ const styles = {
   },
 };
 
-interface SearchResult {
-  Topic: string;
-  Summary: string;
-  Content: string;
-  Link: string;
-  SubTopic: string;
-  ID: number;
-}
+const EMPTY_RESULT: SearchResult = {
+  Topic: "",
+  Summary: "",
+  Content: "",
+  Link: "",
+  SubTopic: "",
+  ID: 0,
+};
 
-function PageOverview(): JSX.Element {
-  // const { resultId } = useParams<{ resultId: string }>();
-  const [result, setResult] = useState<SearchResult>({
-    Topic: "",
-    Summary: "",
-    Content: "",
-    Link: "",
-    SubTopic: "",
-    ID: 0,
-  });
-
-  // const [searchTerm, setSearchTerm] = useState<String>(props.searchTerm);
-  const { pageID } = useParams<{ pageID: string }>();
-  const { term } = useParams<{ term: string }>();
-  const [resultFound, setResultFound] = useState<boolean>();
+function PageOverview(): React.ReactElement {
+  const [result, setResult] = useState<SearchResult>(EMPTY_RESULT);
+  const { pageID, term } = useParams<{ pageID: string; term: string }>();
 
   useEffect(() => {
-    // Fetch result details based on resultId
+    if (!pageID) {
+      return;
+    }
+
+    let cancelled = false;
+
     const fetchResultDetails = async () => {
       try {
-        // Replace with your API endpoint to fetch result details by ID
         const response = await fetch(
-          `http://127.0.0.1:8000/get_page/?pageID=${pageID}`
+          `${API_BASE_URL}/get_page/?pageID=${encodeURIComponent(pageID)}`
         );
 
         if (!response.ok) {
@@ -48,33 +42,34 @@ function PageOverview(): JSX.Element {
         }
 
         const resultData: SearchResult = await response.json();
-        setResult(resultData);
+        if (!cancelled) {
+          setResult(resultData);
+        }
       } catch (error) {
         console.error("An error occurred:", error);
       }
     };
 
     fetchResultDetails();
+
+    return () => {
+      cancelled = true;
+    };
   }, [pageID]);
 
   return (
     <div>
       <div className="resultsSection">
-        <div className="result" key="1">
+        <div className="result" key={result.ID}>
           <h3>{result.Topic}</h3>
           <p className="subtopic">{result.SubTopic}</p>
-          {/* <p>{result.Summary}</p> */}
-          <p dangerouslySetInnerHTML={{ __html: result.Content }}></p>
-          {/* <a
-            href={result.Link}
-            target="_blank"
-            rel="nofollow"
-            // onClick={() => handleReadMore(result.ID)}
-          >
-            Read More
-          </a> */}
+          <p
+            dangerouslySetInnerHTML={{
+              __html: DOMPurify.sanitize(result.Content),
+            }}
+          />
         </div>
-        <Link to={`/results/${term}`}>
+        <Link to={`/results/${encodeURIComponent(term ?? "")}`}>
           <Button variant="outlined" style={styles.backButton}>
             Back to Results
           </Button>

@@ -1,90 +1,75 @@
 import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import Grid from "@mui/material/Grid";
-import User from "./User";
+import DOMPurify from "dompurify";
+import { API_BASE_URL } from "../config";
+import type { Recommendation, SearchResult } from "../types";
 
-interface SearchResult {
-  Topic: string;
-  Summary: string;
-  Content: string;
-  Link: string;
-  SubTopic: string;
-  ID: number;
-}
-
-interface Recommendation {
+const EMPTY_RECOMMENDATION: Recommendation = {
   document: {
-    Topic: string;
-    Summary: string;
-    Content: string;
-    Link: string;
-    SubTopic: string;
-    ID: number;
-  };
+    Topic: "",
+    Summary: "",
+    Content: "",
+    Link: "",
+    SubTopic: "",
+    ID: -1,
+  },
   recommendation_obj: {
     _id: {
-      $oid: string;
-    };
-    SearchTerm: string;
-    PredictedKnowledge: number;
-  };
-  Status: boolean;
-}
-function ResultsPage(): JSX.Element {
-  const { term } = useParams<{ term: string }>();
-  const [searchTerm, setSearchTerm] = useState(term);
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [recommendation, setRecommendation] = useState<Recommendation>({
-    document: {
-      Topic: "",
-      Summary: "",
-      Content: "",
-      Link: "",
-      SubTopic: "",
-      ID: -1,
+      $oid: "",
     },
-    recommendation_obj: {
-      _id: {
-        $oid: "",
-      },
-      SearchTerm: "",
-      PredictedKnowledge: -1,
-    },
-    Status: false,
-  });
-  const [recommendationExist, setRecommendationExist] = useState<Boolean>(false);
+    SearchTerm: "",
+    PredictedKnowledge: -1,
+  },
+  Status: false,
+};
 
+function ResultsPage(): React.ReactElement {
+  const { term } = useParams<{ term: string }>();
+  const [searchTerm, setSearchTerm] = useState(term ?? "");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [recommendation, setRecommendation] =
+    useState<Recommendation>(EMPTY_RECOMMENDATION);
+  const [recommendationExist, setRecommendationExist] =
+    useState<boolean>(false);
   const navigate = useNavigate();
 
-  const [username, setUsername] = useState<string | null>(
-    localStorage.getItem("username")
-  );
-
   useEffect(() => {
+    const activeTerm = term ?? "";
+    setSearchTerm(activeTerm);
+
+    if (activeTerm.trim() === "") {
+      return;
+    }
+
+    let cancelled = false;
+
     const fetchResults = async () => {
+      const username = localStorage.getItem("username");
       const headers = { Username: String(username) };
       try {
-        const endpoint = `http://127.0.0.1:8001/filter_results/?search_term=${searchTerm}`;
-
+        const endpoint = `${API_BASE_URL}/filter_results/?search_term=${encodeURIComponent(
+          activeTerm
+        )}`;
         const response = await fetch(endpoint, { headers });
 
         if (!response.ok) {
-          throw Error(response.statusText);
+          throw new Error(response.statusText);
         }
 
-        const json_response = await response.json();
+        const jsonResponse = await response.json();
+        if (cancelled) {
+          return;
+        }
 
-        if (json_response.Status === "Not Found") {
-          console.log("Invalid search term");
+        if (jsonResponse.Status === "Not Found") {
           alert("Please enter the Search terms as directed by the researcher.");
           navigate("/");
         } else {
-          setResults(json_response.results);
-          console.log(json_response.recommendation);
-          if (json_response.recommendation.Status) {
-            setRecommendation(json_response.recommendation);
-            setRecommendationExist(true)
+          setResults(jsonResponse.results);
+          if (jsonResponse.recommendation?.Status) {
+            setRecommendation(jsonResponse.recommendation);
+            setRecommendationExist(true);
           } else {
             setRecommendationExist(false);
           }
@@ -95,35 +80,45 @@ function ResultsPage(): JSX.Element {
     };
 
     fetchResults();
-  }, [term]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [term, navigate]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchTerm !== "") {
-      navigate(`/results/${searchTerm}`);
+    const trimmed = searchTerm.trim();
+    if (trimmed !== "") {
+      navigate(`/results/${encodeURIComponent(trimmed)}`);
     }
   };
 
   const handleReadMore = async (resultID: number) => {
+    const username = localStorage.getItem("username");
     const headers = { Username: String(username) };
+    const activeTerm = term ?? searchTerm;
     try {
       const formData = new FormData();
-
-      formData.append("search_term", String(searchTerm));
+      formData.append("search_term", activeTerm);
       formData.append("accessed_page_Id", String(resultID));
-      const response = await fetch("http://127.0.0.1:8001/process_activity/", {
+
+      const response = await fetch(`${API_BASE_URL}/process_activity/`, {
         method: "POST",
         body: formData,
         headers,
       });
 
       if (!response.ok) {
-        throw Error(response.statusText);
+        throw new Error(response.statusText);
       }
 
-      const json_response = await response.json();
-      console.log(json_response);
-      navigate("/search/" + searchTerm + "/page/" + resultID);
+      await response.json();
+      navigate(
+        `/search/${encodeURIComponent(activeTerm)}/page/${encodeURIComponent(
+          String(resultID)
+        )}`
+      );
     } catch (error) {
       console.error("An error occurred:", error);
     }
@@ -133,7 +128,6 @@ function ResultsPage(): JSX.Element {
     <div className="resultsPage">
       <div className="searchBar">
         <header>
-          {/* <h1>Learn Better</h1> */}
           <form className="search-box" onSubmit={handleSearch}>
             <input
               type="search"
@@ -147,13 +141,18 @@ function ResultsPage(): JSX.Element {
       </div>
       <div className="resultsSection">
         <Grid container spacing={2}>
-          <Grid item xs={8} className="results">
+          <Grid size={8}>
+            <div className="results">
             {results.length > 1 &&
               results.map((result) => (
                 <div className="result" key={result.ID}>
                   <h3>{result.Topic}</h3>
                   <p className="subtopic">{result.SubTopic}</p>
-                  <p dangerouslySetInnerHTML={{ __html: result.Summary }}></p>
+                  <p
+                    dangerouslySetInnerHTML={{
+                      __html: DOMPurify.sanitize(result.Summary),
+                    }}
+                  />
                   <button
                     rel="nofollow"
                     onClick={() => handleReadMore(result.ID)}
@@ -162,8 +161,9 @@ function ResultsPage(): JSX.Element {
                   </button>
                 </div>
               ))}
+            </div>
           </Grid>
-          <Grid item xs={4}>
+          <Grid size={4}>
             {recommendationExist ? (
               <div className="recommendation">
                 <div
@@ -173,7 +173,7 @@ function ResultsPage(): JSX.Element {
                     marginRight: "5%",
                     boxSizing: "border-box",
                     alignItems: "center",
-                    padding: "4%", // Add padding for spacing within the border
+                    padding: "4%",
                   }}
                 >
                   <h2 style={{ marginBottom: "16px" }}>Recommended for you</h2>
@@ -184,9 +184,11 @@ function ResultsPage(): JSX.Element {
                     </p>
                     <p
                       dangerouslySetInnerHTML={{
-                        __html: recommendation.document.Summary,
+                        __html: DOMPurify.sanitize(
+                          recommendation.document.Summary
+                        ),
                       }}
-                    ></p>
+                    />
                     <button
                       rel="nofollow"
                       onClick={() => handleReadMore(recommendation.document.ID)}

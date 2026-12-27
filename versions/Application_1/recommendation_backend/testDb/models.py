@@ -1,9 +1,7 @@
-from django.db import models
-from mongoengine import Document, StringField, IntField
+from mongoengine import Document, IntField, StringField
+
 
 class Person(Document):
     first_name = StringField(max_length=50)
     last_name = StringField(max_length=50)
     age = IntField()
-
-# Create your models here.

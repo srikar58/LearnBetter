@@ -1,6 +1,5 @@
-from django.db import models
 import mongoengine
-# Create your models here.
+
 
 class DataDocument(mongoengine.Document):
     ID = mongoengine.IntField()
@@ -11,5 +10,4 @@ class DataDocument(mongoengine.Document):
     Category_B = mongoengine.IntField()
     Summary = mongoengine.StringField()
     Content = mongoengine.StringField()
-    # Keywords = mongoengine.ListField(mongoengine.StringField())
     Keywords = mongoengine.DictField()
