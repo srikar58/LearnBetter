@@ -50,6 +50,21 @@ def process_activity(user_name: str, search_term: str, page_accessed: int) -> di
     if existing_level_val is None or current_level_val > existing_level_val:
         existing_activity.Level = current_level
 
+    if (
+        existing_activity.ActiveRecommendation is not None
+        and existing_activity.ActiveRecommendation.Recommendation == page_document
+    ):
+        existing_activity.RecommendationsViewed = (
+            existing_activity.RecommendationsViewed or 0
+        ) + 1
+        logger.debug(
+            "Recommendation viewed for term=%s",
+            existing_activity.ActiveRecommendation.SearchTerm,
+        )
+        existing_activity.RecommendationsAccessed.append(
+            existing_activity.ActiveRecommendation
+        )
+
     try:
         existing_user_document.save()
     except mongoengine.ValidationError as exc:

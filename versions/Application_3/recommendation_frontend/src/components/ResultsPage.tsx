@@ -4,7 +4,6 @@ import Grid from "@mui/material/Grid";
 import DOMPurify from "dompurify";
 import { API_BASE_URL } from "../config";
 import type { Recommendation, SearchResult } from "../types";
-import FeedbackModal from "./FeedbackModal";
 import RatingScale from "./RatingScale";
 
 const EMPTY_RECOMMENDATION: Recommendation = {
@@ -35,7 +34,6 @@ function ResultsPage(): React.ReactElement {
     useState<Recommendation>(EMPTY_RECOMMENDATION);
   const [recommendationExist, setRecommendationExist] =
     useState<boolean>(false);
-  const [isFeedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -48,7 +46,6 @@ function ResultsPage(): React.ReactElement {
     }
 
     let cancelled = false;
-
     const fetchResults = async () => {
       const username = localStorage.getItem("username");
       const headers = { Username: String(username) };
@@ -57,7 +54,6 @@ function ResultsPage(): React.ReactElement {
           activeTerm
         )}`;
         const response = await fetch(endpoint, { headers });
-
         if (!response.ok) {
           throw new Error(response.statusText);
         }
@@ -85,7 +81,6 @@ function ResultsPage(): React.ReactElement {
     };
 
     fetchResults();
-
     return () => {
       cancelled = true;
     };
@@ -99,66 +94,63 @@ function ResultsPage(): React.ReactElement {
     }
   };
 
-  const handleReadMore = async (resultID: number) => {
+  const recordActivity = async (resultID: number) => {
     const username = localStorage.getItem("username");
     const headers = { Username: String(username) };
     const activeTerm = term ?? searchTerm;
+    const formData = new FormData();
+    formData.append("search_term", activeTerm);
+    formData.append("accessed_page_Id", String(resultID));
+
+    const response = await fetch(`${API_BASE_URL}/process_activity/`, {
+      method: "POST",
+      body: formData,
+      headers,
+    });
+    if (!response.ok) {
+      throw new Error(response.statusText);
+    }
+    await response.json();
+  };
+
+  const handleReadMore = async (result: SearchResult) => {
+    const activeTerm = term ?? searchTerm;
     try {
-      const formData = new FormData();
-      formData.append("search_term", activeTerm);
-      formData.append("accessed_page_Id", String(resultID));
-
-      const response = await fetch(`${API_BASE_URL}/process_activity/`, {
-        method: "POST",
-        body: formData,
-        headers,
-      });
-
-      if (!response.ok) {
-        throw new Error(response.statusText);
-      }
-
-      await response.json();
+      await recordActivity(result.ID);
       navigate(
         `/search/${encodeURIComponent(activeTerm)}/page/${encodeURIComponent(
-          String(resultID)
-        )}`
+          String(result.ID)
+        )}`,
+        {
+          state: {
+            document: result,
+            isRecommendation: false,
+          },
+        }
       );
     } catch (error) {
       console.error("An error occurred:", error);
     }
   };
 
-  const handleFeedbackSubmit = async (feedback: number) => {
-    const username = localStorage.getItem("username");
-    const headers = { Username: String(username) };
+  const handleRecommendationReadMore = async () => {
+    const activeTerm = term ?? searchTerm;
     try {
-      const formData = new FormData();
-      formData.append(
-        "recommendation",
-        JSON.stringify(recommendation.recommendation_obj)
-      );
-      formData.append("recommendation_feedback", String(feedback));
-
-      const response = await fetch(
-        `${API_BASE_URL}/update_recommendation_feedback/`,
+      await recordActivity(recommendation.document.ID);
+      navigate(
+        `/search/${encodeURIComponent(activeTerm)}/page/${encodeURIComponent(
+          String(recommendation.document.ID)
+        )}`,
         {
-          method: "POST",
-          body: formData,
-          headers,
+          state: {
+            document: recommendation.document,
+            recommendation_obj: recommendation.recommendation_obj,
+            isRecommendation: true,
+          },
         }
       );
-
-      if (!response.ok) {
-        throw new Error(response.statusText);
-      }
-
-      const jsonResponse = await response.json();
-      if (jsonResponse.Status === "Success") {
-        handleReadMore(recommendation.document.ID);
-      }
     } catch (error) {
-      console.error("Failed to submit recommendation feedback:", error);
+      console.error("Failed to open recommendation:", error);
     }
   };
 
@@ -181,24 +173,24 @@ function ResultsPage(): React.ReactElement {
         <Grid container spacing={2}>
           <Grid size={8}>
             <div className="results">
-            {results.length > 1 &&
-              results.map((result) => (
-                <div className="result" key={result.ID}>
-                  <h3>{result.Topic}</h3>
-                  <p className="subtopic">{result.SubTopic}</p>
-                  <p
-                    dangerouslySetInnerHTML={{
-                      __html: DOMPurify.sanitize(result.Summary),
-                    }}
-                  />
-                  <button
-                    rel="nofollow"
-                    onClick={() => handleReadMore(result.ID)}
-                  >
-                    Read More
-                  </button>
-                </div>
-              ))}
+              {results.length > 1 &&
+                results.map((result) => (
+                  <div className="result" key={result.ID}>
+                    <h3>{result.Topic}</h3>
+                    <p className="subtopic">{result.SubTopic}</p>
+                    <p
+                      dangerouslySetInnerHTML={{
+                        __html: DOMPurify.sanitize(result.Summary),
+                      }}
+                    />
+                    <button
+                      rel="nofollow"
+                      onClick={() => handleReadMore(result)}
+                    >
+                      Read More
+                    </button>
+                  </div>
+                ))}
             </div>
           </Grid>
           <Grid size={4}>
@@ -231,7 +223,7 @@ function ResultsPage(): React.ReactElement {
                       rel="nofollow"
                       onClick={() => {
                         feedbackSent
-                          ? setFeedbackModalOpen(true)
+                          ? handleRecommendationReadMore()
                           : alert(
                               "Please provide feedback before Reading this recommended page!"
                             );
@@ -256,13 +248,6 @@ function ResultsPage(): React.ReactElement {
           </Grid>
         </Grid>
       </div>
-      <FeedbackModal
-        open={isFeedbackModalOpen}
-        onClose={() => setFeedbackModalOpen(false)}
-        onRecommendationFeedbackSubmit={(feedback) => {
-          handleFeedbackSubmit(feedback);
-        }}
-      />
     </div>
   );
 }

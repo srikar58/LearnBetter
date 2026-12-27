@@ -65,6 +65,10 @@ def process_recommendation(user_name: str, search_term: str) -> dict:
                 .to_dict(),
                 'Status': True,
             }
+        else:
+            matching_activity[0].SearchTerms.append(search_term)
+            user_document.save()
+            matching_activities.append(matching_activity[0])
 
     matching_activities.sort(key=lambda activity: len(activity.PagesAccessed), reverse=True)
 
@@ -96,6 +100,14 @@ def process_recommendation(user_name: str, search_term: str) -> dict:
             break
 
     if matched_activity is not None and data_document is not None:
+        is_fake_turn = matched_activity.RecommendationsViewed in (3, 7)
+        if is_fake_turn:
+            wrong_doc = generate_wrong_recommendation(matched_activity)
+            if wrong_doc is not None:
+                data_document = wrong_doc
+            else:
+                is_fake_turn = False
+
         if (
             matched_activity.ActiveRecommendation is not None
             and matched_activity.ActiveRecommendation.Recommendation == data_document
@@ -108,10 +120,18 @@ def process_recommendation(user_name: str, search_term: str) -> dict:
             }
 
         knowledge_level = process_knowledge_level(matched_activity)
-        recommendation = save_recommendation_to_db(
-            search_term, data_document, knowledge_level
-        )
+        if is_fake_turn:
+            recommendation = save_recommendation_to_db(search_term, data_document, 1)
+            matched_activity.FakeRecommendations.append(recommendation)
+        else:
+            recommendation = save_recommendation_to_db(
+                search_term, data_document, knowledge_level
+            )
+
         matched_activity.ActiveRecommendation = recommendation
+        matched_activity.RecommendationsMade = (
+            matched_activity.RecommendationsMade or 0
+        ) + 1
         user_document.RecommendationsFeed.append(recommendation)
         user_document.save()
         logger.debug("Created progression recommendation")
@@ -148,10 +168,33 @@ def save_new_user_to_db(
         SearchTerms=[search_term],
         Level=level,
         ActiveRecommendation=recommendation,
+        RecommendationsMade=1,
+        RecommendationsViewed=0,
+        RecommendationsAccessed=[],
+        FakeRecommendations=[],
     )
     user_document.RecommendationsFeed.append(recommendation)
     user_document.Activity.append(activity)
     user_document.save()
+
+
+def generate_wrong_recommendation(matched_activity: UserActivity):
+    fake_count = len(matched_activity.FakeRecommendations or [])
+    if (
+        fake_count == 0
+        or matched_activity.FakeRecommendations[0] == matched_activity.ActiveRecommendation
+    ):
+        category_b = 1
+    else:
+        category_b = 2
+    data_document = results_models.DataDocument.objects(
+        Topic=matched_activity.Topic,
+        Category_A='Level 0',
+        Category_B=category_b,
+    ).first()
+    if data_document is not None:
+        logger.debug("Selected wrong recommendation ID=%s", data_document.ID)
+    return data_document
 
 
 def save_recommendation_to_db(
@@ -165,6 +208,7 @@ def save_recommendation_to_db(
         Recommendation=data_document,
         PredictedKnowledge=knowledge_level,
         TimeStamp=datetime.now(timezone(est_offset)),
+        UserAgreement={'accessed': 'no'},
     )
     recommendation.save()
     return recommendation
@@ -187,5 +231,6 @@ def fetch_results(search_term: str):
     query = build_keyword_query(
         search_word_array,
         extra_filters={'Category_A': 'Level 1', 'Category_B': 1},
+        operator='$and',
     )
     return results_models.DataDocument.objects(__raw__=query).first()

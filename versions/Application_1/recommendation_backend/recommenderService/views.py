@@ -6,7 +6,11 @@ from django.views.decorators.csrf import csrf_exempt
 
 from fetchResults.models import DataDocument
 from recommendation.http_utils import bson_json_response
-from .feedback import UpdateFeedback, UpdateRecommendationFeedback
+from .feedback import (
+    UpdateFeedback,
+    UpdateRecommendationFeedback,
+    UpdateRecommendationViewFeedback,
+)
 from .processActivity import process_activity
 from .processRecommendation import process_recommendation
 
@@ -93,7 +97,30 @@ def update_recommendation_feedback_api(request):
 
     user_name = request.headers.get('Username')
     recommendation_feedback = request.POST.get('recommendation_feedback')
+    willing_feedback = request.POST.get('willingness_feedback')
     response = UpdateRecommendationFeedback(
+        user_name, recommendation, recommendation_feedback, willing_feedback
+    )
+    return JsonResponse(response)
+
+
+@csrf_exempt
+def update_recommendation_view_feedback_api(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid request method'}, status=405)
+
+    raw_recommendation = request.POST.get('recommendation')
+    if not raw_recommendation:
+        return JsonResponse({'error': 'Missing recommendation parameter'}, status=400)
+
+    try:
+        recommendation = json.loads(raw_recommendation)
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid recommendation JSON'}, status=400)
+
+    user_name = request.headers.get('Username')
+    recommendation_feedback = request.POST.get('recommendation_feedback')
+    response = UpdateRecommendationViewFeedback(
         user_name, recommendation, recommendation_feedback
     )
     return JsonResponse(response)

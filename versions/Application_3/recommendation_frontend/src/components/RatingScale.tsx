@@ -10,6 +10,8 @@ import {
 } from "@mui/material";
 import { API_BASE_URL } from "../config";
 import type { RecommendationObject } from "../types";
+import CircularProgressBar from "./ProgressBar";
+import ViewRecommendationModal from "./ViewRecommendationModal";
 
 const marks = [
   { value: 0, label: "0" },
@@ -30,35 +32,67 @@ function RatingScale({
   onFeedbackSent,
 }: RatingScaleProps): React.ReactElement {
   const [ratings, setRatings] = useState(recommendationObj.PredictedKnowledge);
-  const [updatedRating, setUpdatedRating] = useState<number>(-1);
+  const [updatedRating, setUpdatedRating] = useState<number>(
+    recommendationObj.PredictedKnowledge
+  );
   const [ratingFeedback, setRatingFeedback] = useState<string>("");
-  const [scaleDisabled, setScaleDisabled] = useState<boolean>(true);
   const [feedbackTabEnable, setFeedbackTabEnable] = useState<boolean>(true);
+  const [feedbackButtonDisabled, setFeedbackButtonDisabled] =
+    useState<boolean>(true);
+  const [isRecommendationViewsModalOpen, setIsRecommendationViewsModalOpen] =
+    useState<boolean>(false);
 
   useEffect(() => {
     setRatings(recommendationObj.PredictedKnowledge);
-    setUpdatedRating(-1);
+    setUpdatedRating(recommendationObj.PredictedKnowledge);
     setRatingFeedback("");
-    setScaleDisabled(true);
     setFeedbackTabEnable(true);
+    setFeedbackButtonDisabled(true);
+    setIsRecommendationViewsModalOpen(false);
   }, [recommendationObj]);
-
-  const feedbackButtonDisabled = !(
-    ratingFeedback === "yes" ||
-    (ratingFeedback !== "" && ratings !== recommendationObj.PredictedKnowledge)
-  );
-
-  const handleRatingFeedbackChange = (
-    event: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    setScaleDisabled(event.target.value === "yes");
-    setRatingFeedback(event.target.value);
-  };
 
   const handleRatingChange = (newValue: number | number[]) => {
     if (typeof newValue === "number") {
       setUpdatedRating(newValue);
-      setRatings(newValue);
+      setRatingFeedback(newValue === ratings ? "yes" : "no");
+      setFeedbackButtonDisabled(false);
+    }
+  };
+
+  const handleRatingFeedbackChange = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    setRatingFeedback(event.target.value);
+    setFeedbackButtonDisabled(false);
+  };
+
+  const handleRecommendationViewFeedbackSubmit = async (feedback: string) => {
+    const username = localStorage.getItem("username");
+    const headers = { Username: String(username) };
+    try {
+      const formData = new FormData();
+      formData.append("recommendation", JSON.stringify(recommendationObj));
+      formData.append("recommendation_feedback", feedback);
+
+      const response = await fetch(
+        `${API_BASE_URL}/update_recommendation_view_feedback/`,
+        {
+          method: "POST",
+          body: formData,
+          headers,
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(response.statusText);
+      }
+
+      const jsonResponse = await response.json();
+      if (jsonResponse.Status === "Success") {
+        setIsRecommendationViewsModalOpen(false);
+      }
+    } catch (error) {
+      console.error("Failed to submit recommendation view feedback:", error);
     }
   };
 
@@ -85,6 +119,7 @@ function RatingScale({
       if (jsonResponse.Status === "Success") {
         setFeedbackTabEnable(false);
         onFeedbackSent();
+        setIsRecommendationViewsModalOpen(true);
       }
     } catch (error) {
       console.error("Failed to submit feedback:", error);
@@ -101,20 +136,12 @@ function RatingScale({
             The recommendation above was given to you because the system
             determined that your level of understanding of the topic is:
           </Typography>
-          <div style={{ position: "relative" }}>
-            <Slider
-              value={ratings}
-              onChange={(_e, newValue) => handleRatingChange(newValue)}
-              min={0}
-              max={5}
-              step={1}
-              marks={marks}
-              disabled={scaleDisabled}
+          <div style={{ position: "relative", textAlign: "center" }}>
+            <CircularProgressBar
+              selectedValue={ratings}
+              maxValue={5}
+              radius={50}
             />
-          </div>
-          <div className="scaleValues">
-            <span>Low</span>
-            <span>High</span>
           </div>
           <Box sx={{ mt: 1 }}>
             <Typography style={{ fontSize: "1rem" }}>
@@ -122,37 +149,35 @@ function RatingScale({
             </Typography>
           </Box>
           <div>
+            <div style={{ position: "relative" }}>
+              <Slider
+                value={updatedRating}
+                onChange={(_e, newValue) => handleRatingChange(newValue)}
+                min={0}
+                max={5}
+                step={1}
+                marks={marks}
+              />
+            </div>
+            <div className="scaleValues">
+              <span>Low</span>
+              <span>High</span>
+            </div>
+          </div>
+          <div>
             <RadioGroup
               name="ratingFeedback"
               value={ratingFeedback}
               onChange={handleRatingFeedbackChange}
               row
-              sx={{ fontSize: "1rem" }}
             >
               <FormControlLabel
                 value="yes"
-                control={<Radio size="small" />}
+                control={<Radio />}
                 label="Yes"
                 labelPlacement="end"
               />
-              <FormControlLabel
-                value="no"
-                control={<Radio size="small" />}
-                label="No"
-                labelPlacement="end"
-              />
-              <FormControlLabel
-                value="maybe"
-                control={<Radio size="small" />}
-                label="Maybe"
-                labelPlacement="end"
-              />
             </RadioGroup>
-            <p style={{ fontSize: "15px" }}>
-              {scaleDisabled
-                ? "Please Submit the Feedback"
-                : "Adjust the slider above to match your actual level of understanding"}
-            </p>
           </div>
           <Box sx={{ mt: 2 }}>
             <Button
@@ -166,9 +191,19 @@ function RatingScale({
           </Box>
         </div>
       ) : (
-        <Typography align="center" sx={{ fontWeight: "bold" }}>
-          Thank you for providing Feedback for this Item!
-        </Typography>
+        <div>
+          <ViewRecommendationModal
+            open={isRecommendationViewsModalOpen}
+            onClose={() => setIsRecommendationViewsModalOpen(false)}
+            onRecommendationFeedbackSubmit={
+              handleRecommendationViewFeedbackSubmit
+            }
+          />
+          <Typography align="center" sx={{ fontWeight: "bold" }}>
+            The System will use this information to improve the system in the
+            future!
+          </Typography>
+        </div>
       )}
     </div>
   );

@@ -4,8 +4,10 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Container from "@mui/material/Container";
 import CssBaseline from "@mui/material/CssBaseline";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import Modal from "@mui/material/Modal";
-import Slider from "@mui/material/Slider";
+import Radio from "@mui/material/Radio";
+import RadioGroup from "@mui/material/RadioGroup";
 import Typography from "@mui/material/Typography";
 
 const style = {
@@ -13,36 +15,32 @@ const style = {
   top: "50%",
   left: "50%",
   transform: "translate(-50%, -50%)",
-  width: 400,
+  width: 600,
   bgcolor: "background.paper",
   boxShadow: 24,
   p: 4,
 };
 
-const marks = [
-  { value: 1, label: "1" },
-  { value: 2, label: "2" },
-  { value: 3, label: "3" },
-  { value: 4, label: "4" },
-  { value: 5, label: "5" },
-];
-
 interface RecommendationFeedbackModalProps {
   open: boolean;
   onClose: () => void;
-  onRecommendationFeedbackSubmit: (feedback: number) => void;
+  onFeedbackSubmit: (
+    recommendationFeedback: string,
+    willingFeedback: string
+  ) => void;
 }
 
 export default function FeedbackModal({
   open,
   onClose,
-  onRecommendationFeedbackSubmit,
+  onFeedbackSubmit,
 }: RecommendationFeedbackModalProps): React.ReactElement {
   const [recommendationFeedback, setRecommendationFeedback] =
-    useState<number>(0);
+    useState<string>("");
+  const [willingFeedback, setWillingFeedback] = useState<string>("");
 
   const handleSubmit = () => {
-    onRecommendationFeedbackSubmit(recommendationFeedback);
+    onFeedbackSubmit(recommendationFeedback, willingFeedback);
   };
 
   return (
@@ -63,28 +61,91 @@ export default function FeedbackModal({
                 alignItems: "center",
               }}
             >
-              <Typography component="h1" variant="h6">
-                Recommendation Quality
+              <Typography component="h1" variant="h5">
+                Feedback
               </Typography>
-              <Typography component="h2" sx={{ textAlign: "center" }}>
-                {" "}
-                The Recommended item was relevant.
+              <Typography component="h2" sx={{ textAlign: "left" }}>
+                How relevant do you find the information on this page?
               </Typography>
-              <div style={{ position: "relative", width: "80%" }}>
-                <Slider
+              <div style={{ position: "relative", width: "100%" }}>
+                <RadioGroup
+                  name="relevanceFeedback"
                   value={recommendationFeedback}
-                  onChange={(_e, newValue) =>
-                    setRecommendationFeedback(newValue as number)
-                  }
-                  marks={marks}
-                  min={1}
-                  max={5}
-                  step={1}
-                />
-                <div className="scaleValues">
-                  <span>Disagree</span>
-                  <span>Agree</span>
-                </div>
+                  onChange={(e) => setRecommendationFeedback(e.target.value)}
+                >
+                  <FormControlLabel
+                    value="irrelevant"
+                    control={<Radio />}
+                    label="Irrelevant"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="somewhat  irrelevant"
+                    control={<Radio />}
+                    label="Somewhat  irrelevant"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="neither irrelevant nor relevant"
+                    control={<Radio />}
+                    label="Neither irrelevant nor relevant"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="somewhat relevant"
+                    control={<Radio />}
+                    label="Somewhat relevant"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="relevant"
+                    control={<Radio />}
+                    label="Relevant"
+                    labelPlacement="end"
+                  />
+                </RadioGroup>
+              </div>
+              <Typography component="h2" sx={{ textAlign: "left" }}>
+                How willing are you to view the next recommendation from the
+                system?
+              </Typography>
+              <div style={{ position: "relative", width: "100%" }}>
+                <RadioGroup
+                  name="willingFeedback"
+                  value={willingFeedback}
+                  onChange={(e) => setWillingFeedback(e.target.value)}
+                >
+                  <FormControlLabel
+                    value="not willing"
+                    control={<Radio />}
+                    label="Not willing"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="not really willing"
+                    control={<Radio />}
+                    label="Not really willing"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="undecided"
+                    control={<Radio />}
+                    label="Undecided"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="somewhat willing"
+                    control={<Radio />}
+                    label="Somewhat willing"
+                    labelPlacement="end"
+                  />
+                  <FormControlLabel
+                    value="willing"
+                    control={<Radio />}
+                    label="Willing"
+                    labelPlacement="end"
+                  />
+                </RadioGroup>
               </div>
               <Button
                 type="submit"
@@ -92,7 +153,9 @@ export default function FeedbackModal({
                 variant="contained"
                 sx={{ mt: 3, mb: 2 }}
                 onClick={handleSubmit}
-                disabled={recommendationFeedback === 0}
+                disabled={
+                  recommendationFeedback === "" || willingFeedback === ""
+                }
               >
                 Submit
               </Button>

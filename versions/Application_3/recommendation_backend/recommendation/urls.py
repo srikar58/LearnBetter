@@ -44,4 +44,9 @@ urlpatterns = [
         recommender_views.update_recommendation_feedback_api,
         name='update_recommendation_feedback',
     ),
+    path(
+        'update_recommendation_view_feedback/',
+        recommender_views.update_recommendation_view_feedback_api,
+        name='update_recommendation_view_feedback',
+    ),
 ]
